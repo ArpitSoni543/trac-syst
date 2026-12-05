@@ -1,0 +1,187 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Live GPS Dashboard</title>
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial;
+            background: #101827;
+            color: white;
+        }
+
+        header {
+            padding: 20px;
+            background: #1e293b;
+        }
+
+        .container {
+            padding: 20px;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 10px;
+        }
+
+        .value {
+            font-size: 22px;
+            color: #38bdf8;
+        }
+
+        #map {
+            height: 550px;
+            margin: 20px;
+            border-radius: 12px;
+        }
+
+        @media(max-width: 700px) {
+            .container {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>LIVE GPS TRACKING DASHBOARD</h1>
+    <p id="status">Waiting for phone location...</p>
+</header>
+
+<div class="container">
+
+    <div class="card">
+        Latitude
+        <p class="value" id="lat">--</p>
+    </div>
+
+    <div class="card">
+        Longitude
+        <p class="value" id="lon">--</p>
+    </div>
+
+    <div class="card">
+        Speed
+        <p class="value" id="speed">--</p>
+    </div>
+
+    <div class="card">
+        GPS Accuracy
+        <p class="value" id="accuracy">--</p>
+    </div>
+
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+</script>
+
+<script>
+
+let map = L.map("map").setView([26.9124, 75.7873], 12);
+
+L.tileLayer(
+    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+        attribution: "&copy; OpenStreetMap contributors"
+    }
+).addTo(map);
+
+let marker = null;
+let route = L.polyline([], {
+    color: "blue",
+    weight: 4
+}).addTo(map);
+
+let lastID = 0;
+let firstLocation = true;
+
+
+async function updateDashboard() {
+
+    try {
+
+        let response = await fetch("/api/latest");
+        let data = await response.json();
+
+        if (data.status === "waiting") return;
+
+        document.getElementById("lat").innerText =
+            Number(data.latitude).toFixed(6);
+
+        document.getElementById("lon").innerText =
+            Number(data.longitude).toFixed(6);
+
+        document.getElementById("accuracy").innerText =
+            Number(data.accuracy).toFixed(1) + " m";
+
+        document.getElementById("speed").innerText =
+            data.speed === null
+            ? "Unavailable"
+            : (Number(data.speed) * 3.6).toFixed(1) + " km/h";
+
+        let position = [
+            Number(data.latitude),
+            Number(data.longitude)
+        ];
+
+        if (!marker) {
+
+            marker = L.marker(position).addTo(map);
+
+            marker.bindPopup("Your phone's location");
+
+        } else {
+
+            marker.setLatLng(position);
+
+        }
+
+        if (firstLocation) {
+
+            map.setView(position, 16);
+            firstLocation = false;
+
+        }
+
+        if (data.id > lastID) {
+
+            route.addLatLng(position);
+            lastID = data.id;
+
+        }
+
+        document.getElementById("status").innerText =
+            "Latest GPS update: " + data.timestamp;
+
+    } catch(error) {
+
+        document.getElementById("status").innerText =
+            "Unable to connect to server";
+
+    }
+}
+
+setInterval(updateDashboard, 2000);
+
+updateDashboard();
+
+</script>
+
+</body>
+</html>
